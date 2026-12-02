@@ -14,7 +14,7 @@ export const API_CONFIG = {
 	 * Base URL for the Azure Functions API
 	 * Falls back to localhost for local development
 	 */
-	BASE_URL: process.env.EXPO_PUBLIC_API_URL || 'http://capstone-lvg-function-app-hpecfyd0bacndgeb.eastus2-01.azurewebsites.net/api',
+	BASE_URL: process.env.EXPO_PUBLIC_API_URL || 'http://localhost:7071/api',
 
 	/**
 	 * Azure Web PubSub hub name
