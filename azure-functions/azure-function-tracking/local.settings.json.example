@@ -1,0 +1,12 @@
+{
+	"IsEncrypted": false,
+	"Values": {
+		"AzureWebJobsStorage": "UseDevelopmentStorage=true",
+		"FUNCTIONS_WORKER_RUNTIME": "node",
+		"EVENT_HUB_CONNECTION_STRING": "Endpoint=sb://your-namespace.servicebus.windows.net/;SharedAccessKeyName=iothubowner;SharedAccessKey=your-key;EntityPath=your-hub-name",
+		"EVENT_HUB_CONSUMER_GROUP": "$Default",
+		"EVENT_HUB_NAME": "your-iothub-name",
+		"IOT_HUB_SERVICE_CONNECTION_STRING": "HostName=your-hub.azure-devices.net;SharedAccessKeyName=iothubowner;SharedAccessKey=your-key",
+		"WEB_PUBSUB_CONNECTION_STRING": "Endpoint=https://your-service.webpubsub.azure.com;AccessKey=your-key;Version=1.0;"
+	}
+}

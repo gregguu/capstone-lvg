@@ -1,0 +1,48 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+:root {
+  --bg:        #f5f6fa;
+  --surface:   #ffffff;
+  --border:    #e1e4e8;
+  --border-hi: #c8ccd0;
+  --text:      #1a1d23;
+  --muted:     #6b7280;
+  --accent:    #1d4ed8;
+  --accent-dim:#eff6ff;
+  --green:     #16a34a;
+  --green-dim: #f0fdf4;
+  --red:       #dc2626;
+  --red-dim:   #fef2f2;
+  --amber:     #d97706;
+  --amber-dim: #fffbeb;
+  --mono:      'Share Tech Mono', monospace;
+  --sans:      'DM Sans', sans-serif;
+}
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  touch-action: manipulation;
+}
+
+#root {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+button {
+  font-family: var(--mono);
+  cursor: pointer;
+  min-height: 48px;
+  min-width: 48px;
+}

@@ -1,0 +1,612 @@
+import { useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { API_CONFIG } from "../../config/api";
+import { TEAM_DEVICES } from "../../config/devices";
+import { useAuth } from "../../contexts/AuthContext";
+import { signalRService } from "../../services/signalr";
+import { TelemetryReading } from "../../types/telemetry";
+
+/**
+ * Device 2 Tab - Student 2's Device Monitor
+ *
+ * IMPLEMENTATION STEPS:
+ *
+ * 1. CONFIGURE YOUR DEVICE ID
+ *    - Update TEAM_DEVICES.device2 in config/devices.ts with your Azure IoT Hub device ID
+ *
+ * 2. TEST WebSocket DATA FIRST
+ *    - Run your device simulator
+ *    - Look at console.log output below (line ~60)
+ *    - Copy the JSON structure you see
+ *
+ * 3. DEFINE YOUR TYPES
+ *    - Go to types/telemetry.ts
+ *    - Create an interface matching the JSON structure
+ *    - Add it to the TelemetryReading union type
+ *
+ * 4. BUILD YOUR UI
+ *    - Replace the TODO sections below with components for YOUR data
+ *    - Display sensor readings, actuator states, etc.
+ *    - Add command controls if you have actuators
+ *
+ * 5. OPTIONAL: ADD CHARTS
+ *    - See the "Optional: Charts" section in milestone-4.mdx
+ *    - Skip this if your device doesn't need historical visualization
+ *
+ * TEAM COORDINATION:
+ * - Only modify THIS file (device2.tsx) - don't touch device1.tsx or device3.tsx
+ * - Your data is filtered by deviceId automatically (line ~50)
+ * - Test independently before integrating with team
+ */
+
+export default function Device2Screen() {
+  const { user, signOut } = useAuth();
+  const [data, setData] = useState<TelemetryReading | null>(null);
+  const [history, setHistory] = useState<TelemetryReading[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isConnected, setIsConnected] = useState(false);
+  const [connectionState, setConnectionState] = useState<
+    "disconnected" | "connecting" | "connected" | "error"
+  >("disconnected");
+
+  const [startHour, setStartHour] = useState("");
+  const [endHour, setEndHour] = useState("");
+  const [temperatureMin, setTemperatureMin] = useState("");
+  const [temperatureMax, setTemperatureMax] = useState("");
+  const [moistureMin, setMoistureMin] = useState("");
+  const [moistureMax, setMoistureMax] = useState("");
+
+  async function reboot() {
+    const response = await fetch(
+      API_CONFIG.BASE_URL + "/devices/plant-growth-device/command",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          method: "reboot",
+          payload: {},
+          timeout: 30,
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      alert("Failed to send command: " + response.statusText);
+      return;
+    }
+
+    const result = await response.json();
+    alert(result.data.payload.details);
+  }
+
+  async function sendConfig() {
+    let payload = {};
+
+    try {
+      payload = {
+        startHour: parseInt(startHour),
+        endHour: parseInt(endHour),
+        minTemp: parseFloat(temperatureMin),
+        maxTemp: parseFloat(temperatureMax),
+        minMoisture: parseFloat(moistureMin),
+        maxMoisture: parseFloat(moistureMax),
+        manualOverride: false,
+      };
+    } catch (err) {
+      alert("Please enter valid numbers for all fields.");
+      return;
+    }
+
+    const response = await fetch(
+      API_CONFIG.BASE_URL + "/devices/plant-growth-device/command",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          method: "config",
+          payload: payload,
+          timeout: 30,
+        }),
+      },
+    );
+
+    if (!response.ok) {
+      alert("Failed to send command: " + response.statusText);
+      return;
+    }
+
+    const result = await response.json();
+    alert(result.data.payload.details);
+  }
+
+  // WebSocket connection for real-time updates
+  useEffect(() => {
+    let isActive = true;
+    void signalRService.stop();
+
+    const setupWebSocket = async () => {
+      setConnectionState("connecting");
+      try {
+        await signalRService.start((reading: TelemetryReading) => {
+          if (!isActive) return;
+
+          // 🔍 STEP 2: CHECK CONSOLE - Look at this data structure!
+          console.log(
+            "📡 Raw telemetry received:",
+            JSON.stringify(reading, null, 2),
+          );
+
+          // Filter for THIS device only
+          if (reading.deviceId === TEAM_DEVICES.device2) {
+            console.log("✅ Data for Device 2:", reading);
+
+            setData(reading);
+            setHistory((prev) => [...prev, reading].slice(-20));
+            setError(null);
+            setIsLoading(false);
+          } else {
+            console.log(
+              `⏭️  Skipping data for other device: ${reading.deviceId}`,
+            );
+          }
+        });
+
+        setIsConnected(true);
+        setConnectionState("connected");
+        console.log("🚀 WebSocket connected for Device 2");
+      } catch (err) {
+        if (!isActive) return;
+        const errorMsg =
+          err instanceof Error ? err.message : "Failed to connect to WebSocket";
+        setError(errorMsg);
+        setIsConnected(false);
+        setConnectionState("error");
+        console.error("⚠️ WebSocket connection failed:", errorMsg);
+      }
+    };
+
+    void setupWebSocket();
+
+    return () => {
+      isActive = false;
+      void signalRService.stop();
+    };
+  }, []);
+
+  // Loading state
+  if (isLoading && connectionState !== "error") {
+    return (
+      <View style={styles.centerContainer}>
+        <ActivityIndicator size="large" color="#8b5cf6" />
+        <Text style={styles.loadingText}>Connecting to Device 2...</Text>
+        <Text style={styles.loadingHint}>
+          Make sure your device simulator is running
+        </Text>
+      </View>
+    );
+  }
+
+  // Error state
+  if (connectionState === "error") {
+    return (
+      <View style={styles.centerContainer}>
+        <Text style={styles.errorTitle}>⚠️ Connection Error</Text>
+        <Text style={styles.errorMessage}>{error}</Text>
+        <Text style={styles.errorHint}>
+          Check that:
+          {"\n"}• Device simulator is running
+          {"\n"}• Azure Function is deployed
+          {"\n"}• WebSocket connection is working
+          {"\n"}• TEAM_DEVICES.device2 matches your simulator
+        </Text>
+      </View>
+    );
+  }
+
+  // No data yet
+  if (!data) {
+    return (
+      <View style={styles.centerContainer}>
+        <Text style={styles.noDataTitle}>📭 Waiting for Data</Text>
+        <Text style={styles.noDataText}>
+          Listening for device: {TEAM_DEVICES.device2}
+        </Text>
+        <Text style={styles.noDataHint}>
+          Your device simulator should send data every 30 seconds.
+          {"\n\n"}
+          Check the console logs above to see if data is arriving.
+        </Text>
+      </View>
+    );
+  }
+
+  return (
+    <ScrollView style={styles.container}>
+      {/* Header */}
+      <View style={styles.header}>
+        <Text style={styles.title}>Device 2 Monitor</Text>
+        <Text style={styles.subtitle}>Device ID: {TEAM_DEVICES.device2}</Text>
+
+        {/* Connection Status */}
+        <View style={styles.connectionStatus}>
+          <View
+            style={[
+              styles.connectionDot,
+              isConnected
+                ? styles.connectionDotConnected
+                : styles.connectionDotDisconnected,
+            ]}
+          />
+          <Text style={styles.connectionText}>
+            {isConnected ? "🔴 Live" : "⚠️ Disconnected"}
+          </Text>
+        </View>
+      </View>
+
+      {/* TODO: STEP 4 - Replace this section with YOUR device's UI */}
+      {/* ================================================== */}
+
+      {/* EXAMPLE: Display all fields from your telemetry */}
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>📊 Current Data</Text>
+        <Text style={styles.instructionText}>
+          Sensors:
+          {"\n"}• Temperature: {data.temperature}°C
+          {"\n"}• Moisture: {data.moisturePercent}%{"\n"}Actuators:
+          {"\n"}• UV Lamp: {data.lampOn ? "On" : "Off"}
+          {"\n"}• Water Pump: {data.pumpOn ? "On" : "Off"}
+          {"\n"}• Fan: {data.fanOn ? "On" : "Off"}
+          {"\n"}• Pump: {data.pumpOn ? "On" : "Off"}
+        </Text>
+      </View>
+
+      {/* TODO: Add sensor/actuator status cards */}
+      {/* EXAMPLE:
+			<View style={styles.section}>
+				<Text style={styles.sectionTitle}>🌡️ Temperature</Text>
+				<View style={styles.card}>
+					<Text style={styles.valueText}>
+						{data.temperature?.toFixed(1)}°C
+					</Text>
+				</View>
+			</View>
+			*/}
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>UV Lamp Hours</Text>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ ...styles.instructionText, width: "15%" }}>Start</Text>
+          <TextInput
+            style={{
+              ...styles.instructionText,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+              padding: 8,
+              flex: 1,
+            }}
+            placeholder="1200 for noon"
+            value={startHour}
+            onChangeText={setStartHour}
+          />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ ...styles.instructionText, width: "15%" }}>End</Text>
+          <TextInput
+            style={{
+              ...styles.instructionText,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+              padding: 8,
+              flex: 1,
+            }}
+            placeholder="1200 for noon"
+            value={endHour}
+            onChangeText={setEndHour}
+          />
+        </View>
+      </View>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Temperature</Text>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ ...styles.instructionText, width: "15%" }}>Max</Text>
+          <TextInput
+            style={{
+              ...styles.instructionText,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+              padding: 8,
+              flex: 1,
+            }}
+            placeholder="Temp in Celsius"
+            value={temperatureMax}
+            onChangeText={setTemperatureMax}
+          />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ ...styles.instructionText, width: "15%" }}>Min</Text>
+          <TextInput
+            style={{
+              ...styles.instructionText,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+              padding: 8,
+              flex: 1,
+            }}
+            placeholder="Temp in Celsius"
+            value={temperatureMin}
+            onChangeText={setTemperatureMin}
+          />
+        </View>
+      </View>
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Moisture</Text>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ ...styles.instructionText, width: "15%" }}>Max</Text>
+          <TextInput
+            style={{
+              ...styles.instructionText,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+              padding: 8,
+              flex: 1,
+            }}
+            placeholder="Ground moisture %"
+            value={moistureMax}
+            onChangeText={setMoistureMax}
+          />
+        </View>
+        <View style={{ flexDirection: "row", alignItems: "center" }}>
+          <Text style={{ ...styles.instructionText, width: "15%" }}>Min</Text>
+          <TextInput
+            style={{
+              ...styles.instructionText,
+              borderWidth: 1,
+              borderColor: "#e5e7eb",
+              padding: 8,
+              flex: 1,
+            }}
+            placeholder="Ground moisture %"
+            value={moistureMin}
+            onChangeText={setMoistureMin}
+          />
+        </View>
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionTitle}>Actions</Text>
+        <Pressable
+          style={{
+            backgroundColor: "#8b5cf6",
+            padding: 12,
+            borderRadius: 8,
+            marginTop: 16,
+            flex: 1,
+            alignItems: "center",
+          }}
+          onPress={sendConfig}
+        >
+          <Text style={{ color: "#fff", fontWeight: "600" }}>
+            Update Config
+          </Text>
+        </Pressable>
+        {user?.role === "owner" && (
+          <Pressable
+            style={{
+              backgroundColor: "#8b5cf6",
+              padding: 12,
+              borderRadius: 8,
+              marginTop: 16,
+              flex: 1,
+              alignItems: "center",
+            }}
+            onPress={reboot}
+          >
+            <Text style={{ color: "#fff", fontWeight: "600" }}>Reboot</Text>
+          </Pressable>
+        )}
+        <Pressable
+          style={{
+            backgroundColor: "#8b5cf6",
+            padding: 12,
+            borderRadius: 8,
+            marginTop: 16,
+            flex: 1,
+            alignItems: "center",
+          }}
+          onPress={signOut}
+        >
+          <Text style={{ color: "#fff", fontWeight: "600" }}>Logout</Text>
+        </Pressable>
+      </View>
+
+      {user?.role === "owner" && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>🎮 Commands</Text>
+          <Text style={styles.instructionText}>
+            Add buttons/controls here to send commands to your device.
+            {"\n\n"}
+            Use sendCommand() from services/api.ts
+            {"\n\n"}
+            Example: Turn on/off actuators, set values, etc.
+          </Text>
+        </View>
+      )}
+
+      {/* TODO: OPTIONAL - Add charts for historical data */}
+      {/* See milestone-4.mdx "Optional: Charts" section */}
+      {history.length > 0 && (
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>📈 History</Text>
+          <Text style={styles.instructionText}>
+            History length: {history.length} readings
+            {"\n\n"}
+            Optional: Add LineChart here if you need visualization.
+            {"\n"}Skip this if your device doesn't need charts.
+          </Text>
+        </View>
+      )}
+
+      {/* Last Updated */}
+      <Text style={styles.lastUpdated}>
+        🕒 Last updated: {new Date(data.timestamp).toLocaleTimeString()}
+      </Text>
+
+      {/* ================================================== */}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: "#f9fafb",
+  },
+  centerContainer: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "#f9fafb",
+    padding: 24,
+  },
+  header: {
+    backgroundColor: "#8b5cf6",
+    padding: 24,
+    paddingTop: 16,
+    alignItems: "center",
+  },
+  title: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "#ffffff",
+    marginBottom: 4,
+  },
+  subtitle: {
+    fontSize: 14,
+    color: "#ede9fe",
+  },
+  connectionStatus: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginTop: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
+    borderRadius: 20,
+  },
+  connectionDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  connectionDotConnected: {
+    backgroundColor: "#10b981",
+  },
+  connectionDotDisconnected: {
+    backgroundColor: "#f59e0b",
+  },
+  connectionText: {
+    fontSize: 14,
+    color: "#ffffff",
+    fontWeight: "600",
+  },
+  section: {
+    margin: 16,
+    padding: 16,
+    backgroundColor: "#ffffff",
+    borderRadius: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: "bold",
+    color: "#1f2937",
+    marginBottom: 12,
+  },
+  debugText: {
+    fontFamily: "monospace",
+    fontSize: 12,
+    color: "#4b5563",
+    backgroundColor: "#f3f4f6",
+    padding: 12,
+    borderRadius: 8,
+    marginBottom: 12,
+  },
+  instructionText: {
+    fontSize: 14,
+    color: "#6b7280",
+    lineHeight: 20,
+  },
+  lastUpdated: {
+    textAlign: "center",
+    color: "#6b7280",
+    fontSize: 14,
+    marginVertical: 16,
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: 16,
+    color: "#6b7280",
+    fontWeight: "600",
+  },
+  loadingHint: {
+    marginTop: 8,
+    fontSize: 14,
+    color: "#9ca3af",
+    textAlign: "center",
+  },
+  errorTitle: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "#ef4444",
+    marginBottom: 8,
+  },
+  errorMessage: {
+    fontSize: 16,
+    color: "#6b7280",
+    textAlign: "center",
+    marginBottom: 16,
+  },
+  errorHint: {
+    fontSize: 14,
+    color: "#9ca3af",
+    textAlign: "center",
+    lineHeight: 20,
+  },
+  noDataTitle: {
+    fontSize: 24,
+    fontWeight: "bold",
+    color: "#6b7280",
+    marginBottom: 8,
+  },
+  noDataText: {
+    fontSize: 16,
+    color: "#6b7280",
+    textAlign: "center",
+    marginBottom: 16,
+    fontFamily: "monospace",
+  },
+  noDataHint: {
+    fontSize: 14,
+    color: "#9ca3af",
+    textAlign: "center",
+    lineHeight: 20,
+  },
+});

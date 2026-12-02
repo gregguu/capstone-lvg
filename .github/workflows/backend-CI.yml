@@ -1,0 +1,53 @@
+name: Backend CI
+# NOTE: CI WILL fail if lgpio is imported DIRECTLY in python code with current placeholder
+# quick fix (will need to abstract the hardware layer for CI to work properly) NOT IMPLEMENTED:
+# try:
+#     import lgpio
+# except ImportError:
+#     lgpio = None
+on: 
+  pull_request:
+    branches: [main]
+    paths:
+      - "reterminal/**"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        subsystem:
+          - tracking_subsys/controller
+         # - plant-growth_subsys/controller
+         # - security_subsys/controller
+    
+    steps:
+    - name: Checkout repo
+      uses: actions/checkout@v4
+    
+    - name: install uv
+      uses: astral-sh/setup-uv@v3
+      
+    - name: Sync dependencies (dev only)
+      working-directory: reterminal/${{ matrix.subsystem }}
+      run: uv sync --extra dev
+    # --- LINTING ---
+    - name: Lint with ruff
+      working-directory: reterminal/${{ matrix.subsystem }}
+      run: uv run ruff check .
+
+    # --- FORMAT CHECK ---
+    - name: Check formatting with black
+      working-directory: reterminal/${{ matrix.subsystem }}
+      run: uv run black --check .
+
+    # --- TYPE CHECK ---
+    - name: Type check with mypy
+      working-directory: reterminal/${{ matrix.subsystem }}
+      run: uv run mypy .
+
+    # will fail if not tests are found, currently removed for the sake of other priorities
+    # --- TESTS ---
+    # - name: Run tests
+    #   working-directory: reterminal/${{ matrix.subsystem }}
+    #   run: uv run pytest

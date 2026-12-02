@@ -1,0 +1,21 @@
+{
+	"name": "iot-device-simulator",
+	"version": "1.0.0",
+	"description": "Simulates an IoT device sending temperature and humidity data to Azure IoT Hub",
+	"main": "dist/simulator.js",
+	"scripts": {
+		"build": "tsc",
+		"start": "npm run build && node dist/simulator.js",
+		"dev": "ts-node simulator.ts"
+	},
+	"dependencies": {
+		"azure-iot-device": "^1.18.3",
+		"azure-iot-device-mqtt": "^1.15.3",
+		"dotenv": "^16.4.5"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"ts-node": "^10.9.2",
+		"typescript": "^5.7.2"
+	}
+}

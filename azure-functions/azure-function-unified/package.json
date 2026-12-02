@@ -1,0 +1,26 @@
+{
+	"name": "iot-hub-telemetry-function",
+	"version": "1.0.0",
+	"description": "Azure Function to read IoT Hub telemetry data",
+	"scripts": {
+		"build": "tsc",
+		"watch": "tsc --watch",
+		"prestart": "npm run build",
+		"start": "func start",
+		"test": "echo \"No tests yet\""
+	},
+	"dependencies": {
+		"@azure/event-hubs": "^5.12.0",
+		"@azure/functions": "^4.5.1",
+		"@azure/web-pubsub": "^1.1.2",
+		"@azure/web-pubsub-express": "^1.0.5",
+		"azure-iothub": "^1.16.6",
+		"dotenv": "^16.4.5"
+	},
+	"devDependencies": {
+		"@types/node": "^22.0.0",
+		"azure-functions-core-tools": "^4.0.5907",
+		"typescript": "^5.4.5"
+	},
+	"main": "dist/functions/*.js"
+}

@@ -1,0 +1,21 @@
+[project]
+name = "controller"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "azure-iot-device>=2.14.0",
+    "dotenv>=0.9.9",
+    "fastapi[standard]>=0.135.2",
+    "gpiod>=2.4.2",
+    "gpiozero>=2.0.1",
+    "lgpio>=0.2.2.0",
+    "rpi-gpio>=0.7.1",
+    "seeed-grove-py",
+    "seeed-python-rpi",
+]
+
+[tool.uv.sources]
+seeed-grove-py = { git = "https://github.com/Seeed-Studio/grove.py" }
+seeed-python-rpi = { git = "https://github.com/Seeed-Studio/Seeed_Python_RPi" }

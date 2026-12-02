@@ -1,0 +1,33 @@
+/**
+ * ⚠️ EDUCATIONAL SIMPLIFICATION - NOT FOR PRODUCTION
+ *
+ * This file contains hardcoded credentials for demonstration purposes only.
+ *
+ * In a production application, you should:
+ * 1. Hash passwords using bcrypt, argon2, or similar
+ * 2. Store credentials in a secure backend database
+ * 3. Use proper authentication service (Auth0, Firebase Auth, Supabase Auth)
+ * 4. NEVER store passwords in plaintext
+ * 5. NEVER commit credentials to version control
+ *
+ * This simplified approach is ONLY acceptable for:
+ * - Learning IoT Hub concepts in a controlled lab environment
+ * - Testing basic role-based access control
+ * - Assignments where security is not the focus
+ *
+ * For your capstone project, you MUST implement proper authentication.
+ */
+[
+	{
+		"username": "owner",
+		"password": "owner123",
+		"role": "owner",
+		"displayName": "Owner User"
+	},
+	{
+		"username": "technician",
+		"password": "tech123",
+		"role": "technician",
+		"displayName": "Technician User"
+	}
+]

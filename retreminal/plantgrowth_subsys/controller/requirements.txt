@@ -1,0 +1,4 @@
+rpi.gpio
+gpiozero
+lgpio
+git+https://github.com/Seeed-Studio/grove.py

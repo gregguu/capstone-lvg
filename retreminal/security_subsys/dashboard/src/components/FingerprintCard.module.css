@@ -1,0 +1,153 @@
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-top: 3px solid #1d4ed8;
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  border-radius: 8px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  transition: border-top-color 0.3s;
+}
+
+.card.match   { border-top-color: var(--green); }
+.card.noMatch { border-top-color: var(--red); }
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.icon { font-size: 1rem; }
+
+.label {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+  flex: 1;
+}
+
+.toggleBtn {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  border: 2px solid;
+  min-height: 32px;
+  transition: background 0.15s;
+}
+
+.toggleOn  { color: var(--green); border-color: var(--green); background: var(--green-dim); }
+.toggleOff { color: var(--muted); border-color: var(--border); background: none; }
+
+.result {
+  min-height: 2rem;
+  display: flex;
+  align-items: center;
+}
+
+.idle        { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+.scanning    { font-family: var(--mono); font-size: 0.8rem; color: #1d4ed8; animation: blink 1s step-end infinite; }
+.matchText   { font-family: var(--mono); font-size: 0.8rem; color: var(--green); }
+.noMatchText { font-family: var(--mono); font-size: 0.8rem; color: var(--red); }
+.errorText   { font-family: var(--mono); font-size: 0.8rem; color: var(--red); }
+
+@keyframes blink { 50% { opacity: 0.4; } }
+
+.scanBtn {
+  width: 100%;
+  padding: 1rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  border: 2px solid #1d4ed8;
+  color: #1d4ed8;
+  background: none;
+  border-radius: 6px;
+  min-height: 56px;
+  transition: background 0.15s;
+}
+.scanBtn:hover:not(:disabled) { background: #eff6ff; }
+.scanBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.divider {
+  height: 1px;
+  background: var(--border);
+  margin: 0.25rem 0;
+}
+
+.enrollSection {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.enrollLabel {
+  font-family: var(--mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.enrollRow {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.input {
+  flex: 1;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 48px;
+}
+
+.enrollBtn {
+  padding: 0.6rem 1rem;
+  border: 2px solid var(--green);
+  color: var(--green);
+  background: none;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  min-height: 48px;
+  transition: background 0.15s;
+}
+.enrollBtn:hover:not(:disabled) { background: var(--green-dim); }
+.enrollBtn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+.deleteBtn {
+  padding: 0.6rem 1rem;
+  border: 2px solid var(--red);
+  color: var(--red);
+  background: none;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+  min-height: 48px;
+  transition: background 0.15s;
+}
+.deleteBtn:hover { background: var(--red-dim); }
+
+.statusText {
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.successText {
+  color: var(--green);
+}

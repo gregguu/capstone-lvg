@@ -1,0 +1,46 @@
+[project]
+name = "controller"
+version = "0.1.0"
+description = "control panel for LED, fan and AHT20 sensor"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi[standard]",
+    "uvicorn[standard]",
+    "pydantic",
+    "python-dotenv>=1.2.2",
+    "azure-iot-device>=2.14.0",
+]
+[project.optional-dependencies]
+
+# Hardware-specific (Linux / Raspberry Pi only)
+hardware = [
+    "gpiozero",
+    "smbus2",
+    "rpi-gpio>=0.7.1",
+    "lgpio>=0.2.2.0",
+    "seeed-grove.py @ git+https://github.com/Seeed-Studio/grove.py",
+    "pyserial>=3.5",
+    "pynmea2>=1.19.0" 
+]
+
+dev = [
+  "ruff",
+  "black",
+  "pytest",
+  "mypy"
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+
+[tool.black]
+line-length = 88
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true

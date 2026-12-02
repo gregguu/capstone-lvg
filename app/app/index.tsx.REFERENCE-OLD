@@ -1,0 +1,1038 @@
+// OLD single-device dashboard - kept as reference
+// This file is no longer used. The app now uses tab-based navigation (see app/(tabs)/)
+// Kept here for reference in case you need examples of:
+// - SignalR real-time updates
+// - Command sending
+// - Chart implementation
+// - FlatList for telemetry history
+
+import { useEffect, useState } from 'react';
+import {
+	ActivityIndicator,
+	Alert,
+	Dimensions,
+	FlatList,
+	Pressable,
+	RefreshControl,
+	ScrollView,
+	StyleSheet,
+	Text,
+	TextInput,
+	View,
+} from 'react-native';
+import { LineChart } from 'react-native-chart-kit';
+import { fetchTelemetry, sendCommand } from '../services/api';
+import { signalRService } from '../services/signalr';
+import { TelemetryReading, TelemetryResponse } from '../types/telemetry';
+import { DeviceCommand } from '../types/commands';
+import { useAuth } from '../contexts/AuthContext';
+import { API_CONFIG } from '../config/api';
+import { TELEMETRY_CONFIG, UI_CONFIG } from '../config/constants';
+
+const screenWidth = Dimensions.get('window').width;
+
+export default function Index() {
+	const { user } = useAuth();
+	const [data, setData] = useState<TelemetryResponse | null>(null);
+	const [isLoading, setIsLoading] = useState(true);
+	const [error, setError] = useState<string | null>(null);
+	const [refreshing, setRefreshing] = useState(false);
+	const [commandLoading, setCommandLoading] = useState<string | null>(null);
+	const [ledColorInput, setLedColorInput] = useState('red');
+	const [isConnected, setIsConnected] = useState(false);
+	const [connectionError, setConnectionError] = useState<string | null>(null);
+	const [connectionState, setConnectionState] = useState<
+		'disconnected' | 'connecting' | 'connected' | 'error'
+	>('disconnected');
+
+	// SignalR real-time connection
+	useEffect(() => {
+		let isActive = true;
+
+		const setupSignalR = async () => {
+			setConnectionState('connecting');
+			try {
+				await signalRService.start((reading: TelemetryReading) => {
+					if (!isActive) return;
+
+					// Update state with real-time telemetry
+					setData((prevData) => {
+						const newHistory = [
+							...(prevData?.history || []),
+							reading,
+						].slice(-TELEMETRY_CONFIG.MAX_HISTORY);
+
+						return {
+							current: reading,
+							history: newHistory,
+							count: newHistory.length,
+						};
+					});
+					setError(null);
+					setIsLoading(false);
+				});
+
+				setIsConnected(true);
+				setConnectionError(null);
+				setConnectionState('connected');
+				console.log(
+					'🚀 SignalR connected - receiving real-time updates'
+				);
+			} catch (err) {
+				if (!isActive) return;
+
+				const errorMsg =
+					err instanceof Error
+						? err.message
+						: 'Failed to connect to SignalR';
+				setConnectionError(errorMsg);
+				setIsConnected(false);
+				setConnectionState('error');
+				console.warn(
+					'⚠️ SignalR connection failed, falling back to manual refresh:',
+					errorMsg
+				);
+			}
+		};
+
+		void setupSignalR();
+
+		return () => {
+			isActive = false;
+			void signalRService.stop();
+		};
+	}, []);
+
+	// Fetch telemetry data
+	const loadData = async (isRefresh = false, isSilent = false) => {
+		try {
+			if (isRefresh) {
+				setRefreshing(true);
+			} else if (!isSilent) {
+				setIsLoading(true);
+			}
+			setError(null);
+
+			const telemetryData = await fetchTelemetry();
+			setData(telemetryData);
+		} catch (caughtError) {
+			const message =
+				caughtError instanceof Error
+					? caughtError.message
+					: 'Failed to load telemetry data';
+			setError(message);
+			console.error('Error fetching telemetry:', caughtError);
+		} finally {
+			setIsLoading(false);
+			setRefreshing(false);
+		}
+	};
+
+	// Load data on mount
+	useEffect(() => {
+		void loadData();
+	}, []);
+
+	// Send type-safe command to device
+	const handleCommand = async (command: DeviceCommand) => {
+		setCommandLoading(command.method);
+		try {
+			const result = await sendCommand(API_CONFIG.DEVICE_ID, command);
+
+			if (result.status !== 200) {
+				Alert.alert(
+					'Error',
+					`Command failed with status ${result.status}`
+				);
+			}
+			// Success - no alert, UI updates via SignalR automatically
+		} catch (error) {
+			const message =
+				error instanceof Error
+					? error.message
+					: 'Failed to send command';
+			Alert.alert('Command Failed', message);
+		} finally {
+			setCommandLoading(null);
+		}
+	};
+
+	// Format timestamp for display
+	const formatTime = (timestamp: string): string => {
+		const date = new Date(timestamp);
+		return date.toLocaleTimeString('en-US', {
+			hour: '2-digit',
+			minute: '2-digit',
+		});
+	};
+
+	// Prepare chart data
+	const chartData = {
+		labels:
+			data?.history
+				.slice(-TELEMETRY_CONFIG.CHART_DISPLAY_POINTS)
+				.map((reading) => formatTime(reading.timestamp)) ?? [],
+		datasets: [
+			{
+				data: data?.history
+					.slice(-TELEMETRY_CONFIG.CHART_DISPLAY_POINTS)
+					.map((reading) => reading.temperature) ?? [0],
+				color: (opacity = 1) => `rgba(239, 68, 68, ${opacity})`, // Red for temperature
+				strokeWidth: 2,
+			},
+			{
+				data: data?.history
+					.slice(-TELEMETRY_CONFIG.CHART_DISPLAY_POINTS)
+					.map((reading) => reading.humidity) ?? [0],
+				color: (opacity = 1) => `rgba(59, 130, 246, ${opacity})`, // Blue for humidity
+				strokeWidth: 2,
+			},
+		],
+		legend: ['Temperature (°C)', 'Humidity (%)'],
+	};
+
+	// Loading state
+	if (isLoading) {
+		return (
+			<View style={styles.centerContainer}>
+				<ActivityIndicator size="large" color="#3b82f6" />
+				<Text style={styles.loadingText}>
+					Loading telemetry data...
+				</Text>
+			</View>
+		);
+	}
+
+	// Error state
+	if (error) {
+		return (
+			<View style={styles.centerContainer}>
+				<Text style={styles.errorTitle}>⚠️ Error</Text>
+				<Text style={styles.errorMessage}>{error}</Text>
+				<Pressable
+					style={styles.retryButton}
+					onPress={() => loadData()}
+				>
+					<Text style={styles.retryButtonText}>Retry</Text>
+				</Pressable>
+				<Text style={styles.errorHint}>
+					Make sure the Azure Function is running locally on port 7071
+				</Text>
+			</View>
+		);
+	}
+
+	return (
+		<ScrollView
+			style={styles.container}
+			refreshControl={
+				<RefreshControl
+					refreshing={refreshing}
+					onRefresh={() => loadData(true)}
+				/>
+			}
+		>
+			{/* Header */}
+			<View style={styles.header}>
+				<Text style={styles.title}>IoT Hub Monitor</Text>
+				<Text style={styles.subtitle}>Temperature & Humidity</Text>
+
+				{/* Connection Status */}
+				<View style={styles.connectionStatus}>
+					<View
+						style={[
+							styles.connectionDot,
+							isConnected
+								? styles.connectionDotConnected
+								: styles.connectionDotDisconnected,
+						]}
+					/>
+					<Text style={styles.connectionText}>
+						{isConnected
+							? '🔴 Live (SignalR)'
+					: connectionState === 'connecting'
+						? '🔄 Connecting...'
+						: connectionError
+							? '⚠️ Manual Refresh'
+							: '⚠️ Offline'}
+				</Text>
+			</View>
+		</View>
+
+		{/* Connection Error Warning Banner */}
+		{connectionError && !isConnected && (
+			<View style={styles.warningBanner}>
+				<Text style={styles.warningTitle}>
+					⚠️ Live Updates Unavailable
+				</Text>
+				<Text style={styles.warningText}>
+					{connectionError}
+				</Text>
+				<Text style={styles.warningHint}>
+					🔄 Pull down to refresh manually
+				</Text>
+			</View>
+		)}
+
+		{/* Current Values */}
+		{data?.current ? (
+			<View style={styles.currentSection}>
+				<View style={styles.currentCard}>
+					<Text style={styles.currentIcon}>🌡️</Text>
+					<Text style={styles.currentValue}>
+						{data.current.temperature.toFixed(
+							UI_CONFIG.TEMPERATURE_DECIMALS
+						)}°C
+					</Text>
+					<Text style={styles.currentLabel}>Temperature</Text>
+				</View>
+
+				<View style={styles.currentCard}>
+					<Text style={styles.currentIcon}>💧</Text>
+					<Text style={styles.currentValue}>
+						{data.current.humidity.toFixed(
+							UI_CONFIG.HUMIDITY_DECIMALS
+						)}%
+					</Text>
+					<Text style={styles.currentLabel}>Humidity</Text>
+				</View>
+			</View>
+			) : (
+				<View style={styles.noDataCard}>
+					<Text style={styles.noDataText}>No telemetry data yet</Text>
+					<Text style={styles.noDataHint}>
+						Make sure the device simulator is running
+					</Text>
+				</View>
+			)}
+
+			{/* Actuator Status */}
+			{data?.current &&
+				(data.current.fanStatus || data.current.ledColor) && (
+					<View style={styles.actuatorSection}>
+						<Text style={styles.sectionTitle}>
+							🎛️ Actuator Status
+						</Text>
+						<View style={styles.actuatorRow}>
+							{data.current.fanStatus && (
+								<View style={styles.actuatorCard}>
+									<Text style={styles.actuatorIcon}>🌀</Text>
+									<Text style={styles.actuatorLabel}>
+										Fan
+									</Text>
+									<Text
+										style={[
+											styles.actuatorStatus,
+											data.current.fanStatus === 'on' &&
+												styles.actuatorStatusOn,
+										]}
+									>
+										{data.current.fanStatus.toUpperCase()}
+									</Text>
+								</View>
+							)}
+							{data.current.ledColor && (
+								<View style={styles.actuatorCard}>
+									<Text style={styles.actuatorIcon}>💡</Text>
+									<Text style={styles.actuatorLabel}>
+										LED
+									</Text>
+									<Text style={styles.actuatorStatus}>
+										{data.current.ledColor}
+									</Text>
+								</View>
+							)}
+						</View>
+					</View>
+				)}
+
+			{/* Sensor Status */}
+			{data?.current &&
+				(data.current.motionDetected !== undefined ||
+					data.current.doorOpen !== undefined) && (
+					<View style={styles.sensorSection}>
+						<Text style={styles.sectionTitle}>
+							📡 Sensor Status
+						</Text>
+						<View style={styles.sensorRow}>
+							{data.current.motionDetected !== undefined && (
+								<View style={styles.sensorCard}>
+									<Text style={styles.sensorIcon}>🚶</Text>
+									<Text style={styles.sensorLabel}>
+										Motion
+									</Text>
+									<Text
+										style={[
+											styles.sensorStatus,
+											data.current.motionDetected &&
+												styles.sensorStatusActive,
+										]}
+									>
+										{data.current.motionDetected
+											? 'DETECTED'
+											: 'CLEAR'}
+									</Text>
+								</View>
+							)}
+							{data.current.doorOpen !== undefined && (
+								<View style={styles.sensorCard}>
+									<Text style={styles.sensorIcon}>🚪</Text>
+									<Text style={styles.sensorLabel}>Door</Text>
+									<Text
+										style={[
+											styles.sensorStatus,
+											data.current.doorOpen &&
+												styles.sensorStatusActive,
+										]}
+									>
+										{data.current.doorOpen
+											? 'OPEN'
+											: 'CLOSED'}
+									</Text>
+								</View>
+							)}
+						</View>
+						<Text style={styles.sensorHint}>
+							💡 Tip: Press &apos;m&apos; or &apos;d&apos; in
+							device simulator terminal
+						</Text>
+					</View>
+				)}
+
+			{/* Commands Section (Owner Only) */}
+			{user?.role === 'owner' && (
+				<View style={styles.commandsSection}>
+					<Text style={styles.sectionTitle}>🎮 Device Commands</Text>
+					<Text style={styles.commandsSubtitle}>
+						Send commands to control actuators
+					</Text>
+
+					{/* Fan Controls */}
+					<View style={styles.commandGroup}>
+						<Text style={styles.commandGroupTitle}>
+							Fan Control
+						</Text>
+						<View style={styles.commandRow}>
+							<Pressable
+								style={({ pressed }) => [
+									styles.commandButton,
+									styles.commandButtonSuccess,
+									pressed && styles.commandButtonPressed,
+									commandLoading === 'TurnFanOn' &&
+										styles.commandButtonDisabled,
+								]}
+								onPress={() =>
+								handleCommand({
+									method: 'TurnFanOn',
+									payload: {},
+								})
+							}
+								disabled={!!commandLoading}
+							>
+								{commandLoading === 'TurnFanOn' ? (
+									<ActivityIndicator
+										color="#fff"
+										size="small"
+									/>
+								) : (
+									<Text style={styles.commandButtonText}>
+										Turn Fan On
+									</Text>
+								)}
+							</Pressable>
+
+							<Pressable
+								style={({ pressed }) => [
+									styles.commandButton,
+									styles.commandButtonDanger,
+									pressed && styles.commandButtonPressed,
+									commandLoading === 'TurnFanOff' &&
+										styles.commandButtonDisabled,
+								]}
+								onPress={() =>
+								handleCommand({
+									method: 'TurnFanOff',
+									payload: {},
+								})
+							}
+								disabled={!!commandLoading}
+							>
+								{commandLoading === 'TurnFanOff' ? (
+									<ActivityIndicator
+										color="#fff"
+										size="small"
+									/>
+								) : (
+									<Text style={styles.commandButtonText}>
+										Turn Fan Off
+									</Text>
+								)}
+							</Pressable>
+						</View>
+					</View>
+
+					{/* LED Controls */}
+					<View style={styles.commandGroup}>
+						<Text style={styles.commandGroupTitle}>
+							LED Control
+						</Text>
+						<View style={styles.ledInputRow}>
+							<TextInput
+								style={styles.ledInput}
+								placeholder="Color (e.g., red, blue, #FF0000)"
+								value={ledColorInput}
+								onChangeText={setLedColorInput}
+								autoCapitalize="none"
+							/>
+							<Pressable
+								style={({ pressed }) => [
+									styles.ledButton,
+									pressed && styles.commandButtonPressed,
+									commandLoading === 'SetLEDColor' &&
+										styles.commandButtonDisabled,
+								]}
+								onPress={() =>
+									handleCommand({
+										method: 'SetLEDColor',
+										payload: {
+											color: ledColorInput,
+										},
+									})
+								}
+								disabled={!!commandLoading}
+							>
+								{commandLoading === 'SetLEDColor' ? (
+									<ActivityIndicator
+										color="#fff"
+										size="small"
+									/>
+								) : (
+									<Text style={styles.commandButtonText}>
+										Set Color
+									</Text>
+								)}
+							</Pressable>
+						</View>
+					</View>
+				</View>
+			)}
+
+			{/* Technician Notice */}
+			{user?.role === 'technician' && (
+				<View style={styles.technicianNotice}>
+					<Text style={styles.technicianNoticeText}>
+						ℹ️ You have read-only access. Contact an owner to send
+						commands.
+					</Text>
+				</View>
+			)}
+
+			{/* Last Updated */}
+			{data?.current && (
+				<Text style={styles.lastUpdated}>
+					🕒 Last updated: {formatTime(data.current.timestamp)}
+				</Text>
+			)}
+
+			{/* Refresh Button */}
+			<Pressable
+				style={({ pressed }) => [
+					styles.refreshButton,
+					pressed && styles.refreshButtonPressed,
+				]}
+				onPress={() => loadData(true)}
+			>
+				<Text style={styles.refreshButtonText}>🔄 Refresh Data</Text>
+			</Pressable>
+
+			{/* Chart */}
+			{data && data.history.length > 0 && (
+				<View style={styles.chartSection}>
+					<Text style={styles.sectionTitle}>📊 History Chart</Text>
+					<Text style={styles.chartDescription}>
+						Last {Math.min(10, data.history.length)} readings
+					</Text>
+
+					<LineChart
+						data={chartData}
+						width={screenWidth - 32}
+						height={220}
+						chartConfig={{
+							backgroundColor: '#ffffff',
+							backgroundGradientFrom: '#f3f4f6',
+							backgroundGradientTo: '#e5e7eb',
+							decimalPlaces: 1,
+							color: (opacity = 1) => `rgba(0, 0, 0, ${opacity})`,
+							labelColor: (opacity = 1) =>
+								`rgba(0, 0, 0, ${opacity})`,
+							style: {
+								borderRadius: 16,
+							},
+							propsForDots: {
+								r: '4',
+								strokeWidth: '2',
+							},
+						}}
+						bezier
+						style={styles.chart}
+						withInnerLines={false}
+						withVerticalLabels={true}
+						withHorizontalLabels={true}
+						fromZero={false}
+					/>
+				</View>
+			)}
+
+			{/* History List */}
+			{data && data.history.length > 0 && (
+				<View style={styles.historySection}>
+					<Text style={styles.sectionTitle}>📜 Reading History</Text>
+					<Text style={styles.historyCount}>
+						Total readings: {data.history.length}
+					</Text>
+
+					<FlatList
+						data={[...data.history].reverse()}
+						scrollEnabled={false}
+						keyExtractor={(item, index) =>
+							`${item.timestamp}-${index}`
+						}
+						renderItem={({ item }) => (
+							<View style={styles.historyItem}>
+								<View style={styles.historyValues}>
+									<Text style={styles.historyTemp}>
+										🌡️ {item.temperature.toFixed(1)}°C
+									</Text>
+									<Text style={styles.historyHumidity}>
+										💧 {item.humidity.toFixed(1)}%
+									</Text>
+								</View>
+								<Text style={styles.historyTime}>
+									{formatTime(item.timestamp)}
+								</Text>
+							</View>
+						)}
+					/>
+				</View>
+			)}
+		</ScrollView>
+	);
+}
+
+const styles = StyleSheet.create({
+	container: {
+		flex: 1,
+		backgroundColor: '#f9fafb',
+	},
+	centerContainer: {
+		flex: 1,
+		justifyContent: 'center',
+		alignItems: 'center',
+		backgroundColor: '#f9fafb',
+		padding: 24,
+	},
+	header: {
+		backgroundColor: '#3b82f6',
+		padding: 24,
+		paddingTop: 60,
+		alignItems: 'center',
+	},
+	title: {
+		fontSize: 28,
+		fontWeight: 'bold',
+		color: '#ffffff',
+		marginBottom: 4,
+	},
+	subtitle: {
+		fontSize: 16,
+		color: '#dbeafe',
+	},
+	connectionStatus: {
+		flexDirection: 'row',
+		alignItems: 'center',
+		marginTop: 12,
+		paddingHorizontal: 16,
+		paddingVertical: 8,
+		backgroundColor: 'rgba(255, 255, 255, 0.1)',
+		borderRadius: 20,
+	},
+	connectionDot: {
+		width: 8,
+		height: 8,
+		borderRadius: 4,
+		marginRight: 8,
+	},
+	connectionDotConnected: {
+		backgroundColor: '#10b981',
+	},
+	connectionDotDisconnected: {
+		backgroundColor: '#f59e0b',
+	},
+	connectionText: {
+		fontSize: 14,
+		color: '#ffffff',
+		fontWeight: '600',
+	},
+	warningBanner: {
+		margin: 16,
+		padding: 16,
+		backgroundColor: '#fef3c7',
+		borderRadius: 12,
+		borderLeftWidth: 4,
+		borderLeftColor: '#f59e0b',
+	},
+	warningTitle: {
+		fontSize: 16,
+		fontWeight: '600',
+		color: '#92400e',
+		marginBottom: 4,
+	},
+	warningText: {
+		fontSize: 14,
+		color: '#78350f',
+		marginBottom: 8,
+	},
+	warningHint: {
+		fontSize: 13,
+		color: '#92400e',
+		fontStyle: 'italic',
+	},
+	currentSection: {
+		flexDirection: 'row',
+		justifyContent: 'space-around',
+		padding: 16,
+		gap: 12,
+	},
+	currentCard: {
+		flex: 1,
+		backgroundColor: '#ffffff',
+		borderRadius: 16,
+		padding: 20,
+		alignItems: 'center',
+		shadowColor: '#000',
+		shadowOffset: { width: 0, height: 2 },
+		shadowOpacity: 0.1,
+		shadowRadius: 4,
+		elevation: 3,
+	},
+	currentIcon: {
+		fontSize: 40,
+		marginBottom: 8,
+	},
+	currentValue: {
+		fontSize: 32,
+		fontWeight: 'bold',
+		color: '#1f2937',
+		marginBottom: 4,
+	},
+	currentLabel: {
+		fontSize: 14,
+		color: '#6b7280',
+	},
+	lastUpdated: {
+		textAlign: 'center',
+		color: '#6b7280',
+		fontSize: 14,
+		marginTop: 8,
+		marginBottom: 16,
+	},
+	refreshButton: {
+		backgroundColor: '#3b82f6',
+		marginHorizontal: 16,
+		marginVertical: 8,
+		padding: 16,
+		borderRadius: 12,
+		alignItems: 'center',
+	},
+	refreshButtonPressed: {
+		backgroundColor: '#2563eb',
+	},
+	refreshButtonText: {
+		color: '#ffffff',
+		fontSize: 16,
+		fontWeight: '600',
+	},
+	chartSection: {
+		padding: 16,
+		marginTop: 8,
+	},
+	sectionTitle: {
+		fontSize: 20,
+		fontWeight: 'bold',
+		color: '#1f2937',
+		marginBottom: 4,
+	},
+	chartDescription: {
+		fontSize: 14,
+		color: '#6b7280',
+		marginBottom: 12,
+	},
+	chart: {
+		marginVertical: 8,
+		borderRadius: 16,
+	},
+	historySection: {
+		padding: 16,
+		marginTop: 8,
+	},
+	historyCount: {
+		fontSize: 14,
+		color: '#6b7280',
+		marginBottom: 12,
+	},
+	historyItem: {
+		backgroundColor: '#ffffff',
+		padding: 16,
+		borderRadius: 12,
+		marginBottom: 8,
+		flexDirection: 'row',
+		justifyContent: 'space-between',
+		alignItems: 'center',
+		shadowColor: '#000',
+		shadowOffset: { width: 0, height: 1 },
+		shadowOpacity: 0.05,
+		shadowRadius: 2,
+		elevation: 1,
+	},
+	historyValues: {
+		flexDirection: 'row',
+		gap: 16,
+	},
+	historyTemp: {
+		fontSize: 16,
+		fontWeight: '600',
+		color: '#ef4444',
+	},
+	historyHumidity: {
+		fontSize: 16,
+		fontWeight: '600',
+		color: '#3b82f6',
+	},
+	historyTime: {
+		fontSize: 14,
+		color: '#6b7280',
+	},
+	loadingText: {
+		marginTop: 16,
+		fontSize: 16,
+		color: '#6b7280',
+	},
+	errorTitle: {
+		fontSize: 24,
+		fontWeight: 'bold',
+		color: '#ef4444',
+		marginBottom: 8,
+	},
+	errorMessage: {
+		fontSize: 16,
+		color: '#6b7280',
+		textAlign: 'center',
+		marginBottom: 24,
+	},
+	errorHint: {
+		fontSize: 14,
+		color: '#9ca3af',
+		textAlign: 'center',
+		marginTop: 16,
+		paddingHorizontal: 32,
+	},
+	retryButton: {
+		backgroundColor: '#3b82f6',
+		paddingHorizontal: 24,
+		paddingVertical: 12,
+		borderRadius: 8,
+	},
+	retryButtonText: {
+		color: '#ffffff',
+		fontSize: 16,
+		fontWeight: '600',
+	},
+	noDataCard: {
+		backgroundColor: '#fef3c7',
+		margin: 16,
+		padding: 24,
+		borderRadius: 12,
+		alignItems: 'center',
+	},
+	noDataText: {
+		fontSize: 18,
+		fontWeight: '600',
+		color: '#92400e',
+		marginBottom: 8,
+	},
+	noDataHint: {
+		fontSize: 14,
+		color: '#78350f',
+		textAlign: 'center',
+	},
+	actuatorSection: {
+		padding: 16,
+		marginTop: 8,
+	},
+	actuatorRow: {
+		flexDirection: 'row',
+		gap: 12,
+	},
+	actuatorCard: {
+		flex: 1,
+		backgroundColor: '#ffffff',
+		borderRadius: 12,
+		padding: 16,
+		alignItems: 'center',
+		shadowColor: '#000',
+		shadowOffset: { width: 0, height: 1 },
+		shadowOpacity: 0.05,
+		shadowRadius: 2,
+		elevation: 1,
+	},
+	actuatorIcon: {
+		fontSize: 32,
+		marginBottom: 8,
+	},
+	actuatorLabel: {
+		fontSize: 14,
+		color: '#6b7280',
+		marginBottom: 4,
+	},
+	actuatorStatus: {
+		fontSize: 16,
+		fontWeight: '600',
+		color: '#9ca3af',
+	},
+	actuatorStatusOn: {
+		color: '#10b981',
+	},
+	sensorSection: {
+		padding: 16,
+		marginTop: 8,
+	},
+	sensorRow: {
+		flexDirection: 'row',
+		gap: 12,
+	},
+	sensorCard: {
+		flex: 1,
+		backgroundColor: '#ffffff',
+		borderRadius: 12,
+		padding: 16,
+		alignItems: 'center',
+		shadowColor: '#000',
+		shadowOffset: { width: 0, height: 1 },
+		shadowOpacity: 0.05,
+		shadowRadius: 2,
+		elevation: 1,
+	},
+	sensorIcon: {
+		fontSize: 32,
+		marginBottom: 8,
+	},
+	sensorLabel: {
+		fontSize: 14,
+		color: '#6b7280',
+		marginBottom: 4,
+	},
+	sensorStatus: {
+		fontSize: 16,
+		fontWeight: '600',
+		color: '#9ca3af',
+	},
+	sensorStatusActive: {
+		color: '#f59e0b',
+	},
+	sensorHint: {
+		fontSize: 12,
+		color: '#6b7280',
+		marginTop: 12,
+		textAlign: 'center',
+		fontStyle: 'italic',
+	},
+	commandsSection: {
+		padding: 16,
+		marginTop: 8,
+		backgroundColor: '#ffffff',
+		marginHorizontal: 16,
+		borderRadius: 16,
+		shadowColor: '#000',
+		shadowOffset: { width: 0, height: 2 },
+		shadowOpacity: 0.1,
+		shadowRadius: 4,
+		elevation: 3,
+	},
+	commandsSubtitle: {
+		fontSize: 14,
+		color: '#6b7280',
+		marginBottom: 16,
+	},
+	commandGroup: {
+		marginBottom: 20,
+	},
+	commandGroupTitle: {
+		fontSize: 16,
+		fontWeight: '600',
+		color: '#1f2937',
+		marginBottom: 12,
+	},
+	commandRow: {
+		flexDirection: 'row',
+		gap: 12,
+	},
+	commandButton: {
+		flex: 1,
+		padding: 14,
+		borderRadius: 10,
+		alignItems: 'center',
+		justifyContent: 'center',
+		minHeight: 48,
+	},
+	commandButtonSuccess: {
+		backgroundColor: '#10b981',
+	},
+	commandButtonDanger: {
+		backgroundColor: '#ef4444',
+	},
+	commandButtonPressed: {
+		opacity: 0.7,
+	},
+	commandButtonDisabled: {
+		opacity: 0.5,
+	},
+	commandButtonText: {
+		color: '#ffffff',
+		fontSize: 15,
+		fontWeight: '600',
+	},
+	ledInputRow: {
+		flexDirection: 'row',
+		gap: 12,
+	},
+	ledInput: {
+		flex: 1,
+		borderWidth: 1,
+		borderColor: '#d1d5db',
+		borderRadius: 10,
+		padding: 12,
+		fontSize: 15,
+		backgroundColor: '#f9fafb',
+	},
+	ledButton: {
+		backgroundColor: '#8b5cf6',
+		paddingHorizontal: 20,
+		paddingVertical: 12,
+		borderRadius: 10,
+		alignItems: 'center',
+		justifyContent: 'center',
+		minWidth: 100,
+	},
+	technicianNotice: {
+		margin: 16,
+		padding: 16,
+		backgroundColor: '#dbeafe',
+		borderRadius: 12,
+		borderLeftWidth: 4,
+		borderLeftColor: '#3b82f6',
+	},
+	technicianNoticeText: {
+		fontSize: 14,
+		color: '#1e40af',
+	},
+});
