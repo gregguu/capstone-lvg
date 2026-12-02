@@ -1,4 +1,4 @@
-# LVG Терминал: portable hydroponics box
+# LVG portable hydroponics box
 
 A smart hydroponics box that looks after its plants, knows where it is, and locks itself. A Raspberry Pi based reTerminal runs the sensors and motors, Azure moves the data, and a React Native app lets you watch and control everything from your phone.
 

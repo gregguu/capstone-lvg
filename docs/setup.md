@@ -5,7 +5,7 @@
   <h3 align="center">Winter 2025 6A6/6P3 Final Project Repository</h3>
 </div>
 
-# JAC-CS Capstone Project Winter 2026 for **LVG Терминал**
+# JAC-CS Capstone Project Winter 2026 for **LVG**
 
 ---
 

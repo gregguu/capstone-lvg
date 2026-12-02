@@ -6,7 +6,7 @@ This is an informal contract to ensure that all team members have a common under
 
 _What will the name of your team be?_
 
-- Team name: LVG Терминал
+- Team name: LVG
 
 ## Team Members
 
